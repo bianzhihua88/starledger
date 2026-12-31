@@ -449,10 +449,13 @@
     for (const name of MERCHANT_BRANDS) {
       if (t.includes(name)) return name;
     }
+    const bankNoiseRe = /(?:银行|信用卡|储蓄卡|借记卡|花呗|白条|零钱|余额宝|微信支付|支付宝)/;
     const m = t.match(/(?:商户全称|收款方全称|商户名称|对方账户|收款方|商户|交易对象|商品说明|商品|门店|商家|店铺)[：:\s]*([^\n\r,，。]{2,20})/);
     if (m) {
       const cleaned = m[1].trim().replace(/^(?:付款给|向)\s*/, '');
-      if (cleaned.length >= 2 && !/^(?:支付成功|付款成功|账单详情|交易成功)$/.test(cleaned)) return cleaned;
+      if (cleaned.length >= 2 && !/^(?:支付成功|付款成功|账单详情|交易成功)$/.test(cleaned) && (preferBank || !bankNoiseRe.test(cleaned))) {
+        return cleaned;
+      }
     }
     const skip = new Set([
       '支付成功', '付款成功', '账单详情', '全部账单', '交易成功', '退款成功', '完成', '已全额退款',
@@ -462,13 +465,13 @@
     ]);
     for (const line of t.split(/[\r\n]+/)) {
       const s = line.replace(/[¥￥\d.,:：\-+\s%<>›»·•()（）]+/g, '').trim();
-      if (s.length >= 2 && s.length <= 16 && !skip.has(s) && !/^(?:订单|实付|实际付款|优惠|立减|满减|零钱|银行卡|信用卡)/.test(s)) {
+      if (
+        s.length >= 2 && s.length <= 16 &&
+        !skip.has(s) &&
+        !/^(?:订单|实付|实际付款|优惠|立减|满减|零钱|银行卡|信用卡|已退款|退还)/.test(s) &&
+        (preferBank || !bankNoiseRe.test(s))
+      ) {
         return s;
-      }
-    }
-    if (!preferBank) {
-      for (const name of BANK_INSTITUTIONS) {
-        if (t.includes(name)) return name;
       }
     }
     return '日常消费';
@@ -597,9 +600,10 @@
     }
 
     const cat = classifyExpense(t, merchant);
+    const finalMerchant = (merchant === '日常消费' && cat !== '其他支出') ? cat : merchant;
     const isPrepay = cat === '汽车充电' || ['预充', '预付', '押金', '预授权', '充值'].some((k) => t.includes(k));
     return {
-      kind: 'expense', amount, candidates, occurred_at, payment_method, category: cat, merchant,
+      kind: 'expense', amount, candidates, occurred_at, payment_method, category: cat, merchant: finalMerchant,
       is_prepay: isPrepay, debt_name: null, due_date: null, due_day: null, note: t.slice(0, 80),
     };
   }
