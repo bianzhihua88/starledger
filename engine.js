@@ -95,7 +95,7 @@
     return {
       nextId: 100,
       settings: {
-        owner_name: '志华',
+        owner_name: '',
         daily_budget: 150,
         monthly_budget: 4500,
         theme: 'light',
@@ -112,6 +112,7 @@
         const obj = JSON.parse(raw);
         if (obj && Array.isArray(obj.transactions) && Array.isArray(obj.debts)) {
           if (obj.settings && obj.settings.theme === 'obsidian') obj.settings.theme = 'light';
+          if (obj.settings && obj.settings.owner_name === '志华') obj.settings.owner_name = '';
           return obj;
         }
       }
@@ -165,7 +166,7 @@
       },
       {
         id: 12, kind: 'income', amount: 4800.00, original_amount: 4800.00, refunded_amount: 0,
-        category: '工资佣金', merchant: '德佑成交佣金', note: '本月租赁成交提成到账',
+        category: '工资佣金', merchant: '本月薪资', note: '月度工资到账',
         occurred_at: ts(1, '17:30'), source: 'shortcut', is_prepay: false, merged_refund_count: 0, refund_history: [],
       },
       {
@@ -185,7 +186,7 @@
       },
       {
         id: 16, kind: 'expense', amount: 42.00, original_amount: 42.00, refunded_amount: 0,
-        category: '交通出行', merchant: '高淳高速ETC', note: '跨区看房过路费',
+        category: '交通出行', merchant: '高速ETC', note: '高速过路费',
         occurred_at: ts(4, '16:05'), source: 'shortcut', is_prepay: false, merged_refund_count: 0, refund_history: [],
       },
       {
@@ -954,7 +955,7 @@
     const monthlyBudget = Number(store.settings.monthly_budget || 4500);
     const xp = txs.length * 15 + streak * 35 + mergedCount * 40 + (monthRepay > 0 ? 50 : 0);
     const level = Math.max(1, Math.floor(xp / 150) + 1);
-    const titles = ['记账萌新', '控支达人', '现金流掌门', '控债先锋', '财富自由预备役', '高淳巴菲特'];
+    const titles = ['记账萌新', '控支达人', '现金流掌门', '控债先锋', '财富自由预备役', '财务自由大师'];
 
     return {
       today, month: monthPrefix,
