@@ -53,7 +53,8 @@ function refreshUI() {
 
   const hr = new Date().getHours();
   const hi = hr < 11 ? '早安' : hr < 14 ? '午安' : hr < 19 ? '下午好' : '晚上好';
-  document.getElementById('headerGreet').textContent = `${hi}，${cfg.owner_name} · ${STATE.today}`;
+  const nick = (cfg.owner_name && cfg.owner_name !== '志华') ? `，${cfg.owner_name}` : '';
+  document.getElementById('headerGreet').textContent = `${hi}${nick} · ${STATE.today}`;
   const sp = document.getElementById('streakPill');
   if (sp) sp.textContent = `🔥 ${s.streak_days} 天`;
   const lc = document.getElementById('levelChip');
@@ -107,7 +108,7 @@ function refreshUI() {
   renderTrendChart();
   renderPeriodStats();
 
-  document.getElementById('setOwner').value = cfg.owner_name || '志华';
+  document.getElementById('setOwner').value = (cfg.owner_name && cfg.owner_name !== '志华') ? cfg.owner_name : '';
   document.getElementById('setDailyBudget').value = cfg.daily_budget || 150;
   document.getElementById('setMonthlyBudget').value = cfg.monthly_budget || 4500;
   const baseEl = document.getElementById('ingestBaseUrl');
@@ -389,6 +390,48 @@ async function compressImageForOcr(file) {
   });
 }
 
+let TESSERACT_LOADING = null;
+function loadTesseract() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (TESSERACT_LOADING) return TESSERACT_LOADING;
+  TESSERACT_LOADING = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload = () => resolve(window.Tesseract);
+    s.onerror = () => reject(new Error('浏览器 OCR 组件加载失败，建议使用 iPhone 快捷指令截屏记账'));
+    document.head.appendChild(s);
+  });
+  return TESSERACT_LOADING;
+}
+
+async function recognizeImageText(blob, onProgress) {
+  // 1. Try local Mac Vision OCR endpoint if running on LAN/tunnel server
+  if (!location.hostname.endsWith('github.io')) {
+    try {
+      const resp = await fetch('./api/ocr', {
+        method: 'POST',
+        headers: { 'Content-Type': blob.type || 'image/jpeg' },
+        body: blob,
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data && data.ok) return (data.text || '').trim();
+      }
+    } catch (_) {}
+  }
+  // 2. Pure client-side in-browser OCR fallback (works 24/7 on GitHub Pages, zero cloud upload!)
+  if (onProgress) onProgress('🔍 正在本机浏览器识别中文文字（首次需加载词库几秒）…');
+  const T = await loadTesseract();
+  const res = await T.recognize(blob, 'chi_sim+eng', {
+    logger: (m) => {
+      if (onProgress && m.status === 'recognizing text' && typeof m.progress === 'number') {
+        onProgress(`🔍 正在本机识别账单文字 ${Math.round(m.progress * 100)}%…`);
+      }
+    },
+  });
+  return (res && res.data && res.data.text ? res.data.text : '').trim();
+}
+
 async function handleScreenshotUpload(e) {
   const input = e.target;
   const file = input?.files?.[0];
@@ -399,22 +442,15 @@ async function handleScreenshotUpload(e) {
   const live = document.getElementById('voiceLiveText');
   if (shotLbl) shotLbl.textContent = '识别中…';
   if (live) {
-    live.textContent = '🔍 正在本地识别截图中的账单文字（图片不上传云端、识别完即销毁）…';
+    live.textContent = '🔍 正在本地识别截图中的账单文字（图片不上传云端）…';
     live.classList.remove('hidden');
   }
 
   try {
     const blob = await compressImageForOcr(file);
-    const resp = await fetch('./api/ocr', {
-      method: 'POST',
-      headers: { 'Content-Type': blob.type || 'image/jpeg' },
-      body: blob,
+    const text = await recognizeImageText(blob, (msg) => {
+      if (live) live.textContent = msg;
     });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) {
-      throw new Error(data.error || '截图识别失败');
-    }
-    const text = (data.text || '').trim();
     if (!text) {
       if (live) live.textContent = '未在截图中识别到文字，请换一张清晰的付款/账单截图。';
       showToast('未识别到文字', '请确认截图包含清晰的消费金额或账单信息');
@@ -424,8 +460,8 @@ async function handleScreenshotUpload(e) {
     if (live) live.classList.add('hidden');
     openParsedConfirmModal(text, 'screenshot', thumbUrl);
   } catch (err) {
-    if (live) live.textContent = `识别失败：${err.message || '请确认电脑端星记账服务正在运行'}`;
-    showToast('截图识别失败', err.message || '请确认与电脑在同一 Wi-Fi 下');
+    if (live) live.textContent = `识别失败：${err.message || '建议使用快捷指令截屏记账'}`;
+    showToast('截图识别失败', err.message || '');
   } finally {
     if (shotLbl) shotLbl.textContent = '截图识别';
   }
@@ -891,14 +927,9 @@ async function handleDebtScreenshotUpload(e) {
 
   try {
     const blob = await compressImageForOcr(file);
-    const resp = await fetch('./api/ocr', {
-      method: 'POST',
-      headers: { 'Content-Type': blob.type || 'image/jpeg' },
-      body: blob,
+    const text = await recognizeImageText(blob, (msg) => {
+      if (statusEl) statusEl.textContent = msg;
     });
-    const data = await resp.json();
-    if (!resp.ok || !data.ok) throw new Error(data.error || '截图识别失败');
-    const text = (data.text || '').trim();
     if (!text) {
       if (statusEl) statusEl.textContent = '未识别到文字，请换一张清晰的账单/还款计划截图。';
       showToast('未识别到文字');
@@ -1097,7 +1128,7 @@ document.getElementById('mergeForm').addEventListener('submit', (e) => {
 document.getElementById('budgetForm').addEventListener('submit', (e) => {
   e.preventDefault();
   StarEngine.updateSettings({
-    owner_name: document.getElementById('setOwner').value.trim() || '志华',
+    owner_name: document.getElementById('setOwner').value.trim(),
     daily_budget: parseFloat(document.getElementById('setDailyBudget').value || 150),
     monthly_budget: parseFloat(document.getElementById('setMonthlyBudget').value || 4500),
   });
@@ -1131,8 +1162,9 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
 }
 
-// Sync any silent background Shortcut entries (zero Safari tabs opened!)
+// Sync any silent background Shortcut entries (only on LAN/tunnel server; skipped on static GitHub Pages)
 async function syncSilentInbox() {
+  if (location.hostname.endsWith('github.io')) return;
   try {
     const resp = await fetch('./api/inbox', { cache: 'no-store' });
     if (!resp.ok) return;
