@@ -3,7 +3,11 @@
  * Zero backend server required — works even in airplane mode on iPhone Home Screen PWA!
  */
 (function (global) {
-  const STORAGE_KEY = 'starledger_v1_store';
+  let ACTIVE_STORAGE_KEY = 'starledger_v1_store';
+
+  function setUserScope(userId) {
+    ACTIVE_STORAGE_KEY = userId ? `starledger_v1_user_${userId}` : 'starledger_v1_store';
+  }
 
   const EXPENSE_CATS = [
     '餐饮美食', '汽车充电', '交通出行', '日常购物', '居住水电',
@@ -103,7 +107,7 @@
 
   function loadStore() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(ACTIVE_STORAGE_KEY);
       if (raw) {
         const obj = JSON.parse(raw);
         if (obj && Array.isArray(obj.transactions) && Array.isArray(obj.debts)) {
@@ -113,13 +117,18 @@
       }
     } catch (_) {}
     const s = defaultStore();
-    seedDemoInto(s);
-    saveStore(s);
+    if (ACTIVE_STORAGE_KEY === 'starledger_v1_store') {
+      seedDemoInto(s);
+    }
+    saveStore(s, true);
     return s;
   }
 
-  function saveStore(store) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  function saveStore(store, skipCloud = false) {
+    localStorage.setItem(ACTIVE_STORAGE_KEY, JSON.stringify(store));
+    if (!skipCloud && global.StarCloud && typeof global.StarCloud.schedulePush === 'function') {
+      global.StarCloud.schedulePush(store);
+    }
   }
 
   function seedDemoInto(store) {
@@ -1103,7 +1112,7 @@
   }
 
   global.StarEngine = {
-    loadStore, saveStore, getDashboard, ingestText, parseOcrText, parseDebtScreenshot, generateOfflineInsight, buildCSV, buildICS,
+    setUserScope, loadStore, saveStore, getDashboard, ingestText, parseOcrText, parseDebtScreenshot, generateOfflineInsight, buildCSV, buildICS,
     addManualTx(payload) {
       const store = loadStore();
       const amount = round2(payload.amount);
