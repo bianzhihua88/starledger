@@ -21,11 +21,12 @@
       <div class="brand">
         <div class="brand-icon">✦</div>
         <div>
-          <div class="brand-name">星记账 <span class="brand-sub" id="appVersionBadge">V2.5</span></div>
+          <div class="brand-name">星记账 <span class="brand-sub" id="appVersionBadge">V2.6</span></div>
           <div class="brand-greet" id="headerGreet">载入中…</div>
         </div>
       </div>
       <div class="top-actions">
+        <button class="pill-btn" id="accountBtn" onclick="openAuthModal()" style="padding:5px 10px;font-size:11.5px">👤 登录云同步</button>
         <button class="icon-btn" id="updateAppBtn" title="拉取最新功能" onclick="forceCheckUpdate()">↻</button>
         <button class="icon-btn" id="themeBtn" title="切换明暗主题">◐</button>
       </div>
@@ -399,7 +400,37 @@
     </div>
   </div>
 
-  <script src="./engine.js?v=25"></script>
-  <script src="./app.js?v=25"></script>
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="authModalTitle">👤 账号登录与私人云同步</h3><button class="icon-btn" onclick="closeModal('authModal')">✕</button></div>
+      <div id="authLoggedOutView">
+        <p class="muted-p" style="margin-top:0;font-size:12.5px">用邮箱+密码登录后，账单自动同步到你的专属加密云表（RLS 行级权限锁死仅本人可读写），换手机永不丢数据；你和女朋友可各登各的账号，数据 100% 隔离。</p>
+        <div class="seg-tabs" id="authModeTabs" style="margin-bottom:12px">
+          <button type="button" class="seg active" data-mode="login" onclick="setAuthMode('login')">登录已有账号</button>
+          <button type="button" class="seg" data-mode="signup" onclick="setAuthMode('signup')">注册新账号</button>
+        </div>
+        <form id="authForm" class="modal-form" onsubmit="handleAuthSubmit(event)">
+          <label><span>邮箱</span><input type="email" id="authEmail" required placeholder="例如：name@qq.com 或 gmail.com" /></label>
+          <label><span>密码（至少 6 位）</span><input type="password" id="authPassword" minlength="6" required placeholder="请输入密码" /></label>
+          <div id="authErrorMsg" class="voice-live hidden" style="color:var(--coral)"></div>
+          <button type="submit" id="authSubmitBtn" class="primary-btn full-btn">登录并同步云端账本</button>
+        </form>
+      </div>
+      <div id="authLoggedInView" class="hidden">
+        <div class="voice-live" style="margin-bottom:12px">
+          <div>当前登录账号：<strong id="authUserEmail"></strong></div>
+          <div style="margin-top:4px;font-size:12px;color:var(--green)">🔒 已开启 RLS 私人权限隔离 · 每次记账自动云同步</div>
+        </div>
+        <div class="form-row-btns" style="flex-wrap:wrap">
+          <button type="button" class="primary-btn" style="flex:1" onclick="manualCloudSync()">☁️ 立即双向同步</button>
+          <button type="button" class="pill-btn danger-ghost" onclick="handleSignOut()">退出 / 切换账号</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./cloud.js?v=26"></script>
+  <script src="./engine.js?v=26"></script>
+  <script src="./app.js?v=26"></script>
 </body>
 </html>
