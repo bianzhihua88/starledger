@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="星记账" />
+  <title>星记账 · StarLedger</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./app.css?v=13" />
+</head>
+<body data-theme="light">
+  <div class="ambient-glow glow-1"></div>
+  <div class="ambient-glow glow-2"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">✦</div>
+        <div>
+          <div class="brand-name">星记账 <span class="brand-sub" id="appVersionBadge">V2.5</span></div>
+          <div class="brand-greet" id="headerGreet">载入中…</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="icon-btn" id="updateAppBtn" title="拉取最新功能" onclick="forceCheckUpdate()">↻</button>
+        <button class="icon-btn" id="themeBtn" title="切换明暗主题">◐</button>
+      </div>
+    </header>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- One-tap calendar reminder banner shown right after a debt bill screenshot is ingested -->
+    <div id="reminderActionBanner" class="urgent-card hidden"></div>
+
+    <main class="main-content">
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="tab-view active">
+        <div class="hero-card">
+          <div class="hero-top">
+            <div>
+              <div class="hero-label">本月净结余</div>
+              <div class="hero-balance num" id="monthNet">¥0.00</div>
+            </div>
+            <span class="privacy-chip">🔒 仅存本机</span>
+          </div>
+
+          <div class="hero-metrics">
+            <div class="metric-item">
+              <span class="metric-dot dot-exp"></span>
+              <div>
+                <div class="metric-label">本月支出</div>
+                <div class="metric-val num" id="monthExp">¥0.00</div>
+              </div>
+            </div>
+            <div class="metric-item">
+              <span class="metric-dot dot-inc"></span>
+              <div>
+                <div class="metric-label">本月收入</div>
+                <div class="metric-val num" id="monthInc">¥0.00</div>
+              </div>
+            </div>
+            <div class="metric-item clickable" onclick="switchTab('debts')">
+              <span class="metric-dot dot-debt"></span>
+              <div>
+                <div class="metric-label">实时总负债 ›</div>
+                <div class="metric-val num debt-color" id="totalDebtHero">¥0.00</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="checkin-strip">
+            <div class="checkin-top">
+              <span class="checkin-title" id="checkinTitle">🔥 连续记账 0 天</span>
+              <button type="button" class="mini-btn" id="noSpendBtn" onclick="markNoSpendToday()">✨ 今日零消费打卡</button>
+            </div>
+            <div class="week-dots" id="weekDots"></div>
+          </div>
+        </div>
+
+        <div id="urgentDebtCard" class="urgent-card hidden" onclick="switchTab('debts')"></div>
+
+        <div class="card wish-card" onclick="editWishGoal()">
+          <div class="wish-top">
+            <div>
+              <span class="wish-name" id="wishTitle">🎯 心愿罐 · 换新装备/旅行基金</span>
+              <span class="wish-pct num" id="wishPct">0%</span>
+            </div>
+            <span class="wish-sub num" id="wishSub">¥0 / ¥3,000 ›</span>
+          </div>
+          <div class="progress-track" style="margin-top:8px">
+            <div class="progress-fill wish-fill" id="wishBar" style="width:0%"></div>
+          </div>
+        </div>
+
+        <div class="card voice-card">
+          <div class="voice-row">
+            <button type="button" class="voice-btn" id="voiceBtn" onclick="toggleVoiceInput()">
+              <span class="voice-ico" id="voiceIco">🎙️</span>
+              <span id="voiceBtnLabel">语音记账</span>
+            </button>
+            <button type="button" class="shot-btn" id="shotBtn" onclick="document.getElementById('screenshotFile').click()">
+              <span>📷</span>
+              <span id="shotBtnLabel">截图识别</span>
+            </button>
+            <input type="file" id="screenshotFile" accept="image/*" class="hidden" onchange="handleScreenshotUpload(event)" />
+          </div>
+          <div id="voiceLiveText" class="voice-live hidden"></div>
+          <form class="voice-inline-form" onsubmit="submitQuickSentence(event)">
+            <input type="text" id="quickSentenceInput" placeholder="或直接说/输入：瑞幸咖啡26.5 / 充电预充50 / 充电退20" />
+            <button type="submit" class="mini-send-btn">记账</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">最近账目</div>
+            <button class="text-btn" onclick="switchTab('ledger')">全部 ›</button>
+          </div>
+          <div id="recentTxList" class="tx-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: LEDGER -->
+      <section id="tab-ledger" class="tab-view">
+        <div class="search-bar-wrap">
+          <input type="search" id="ledgerSearch" class="search-bar" placeholder="🔍 搜索商户、分类或备注（如：充电、瑞幸、德佑）" oninput="renderFilteredLedger()" />
+        </div>
+        <div class="toolbar">
+          <div class="filter-chips" id="txFilters">
+            <button class="chip active" data-filter="all">全部</button>
+            <button class="chip" data-filter="expense">支出</button>
+            <button class="chip" data-filter="income">收入</button>
+            <button class="chip" data-filter="cat:汽车充电">⚡ 充电</button>
+            <button class="chip" data-filter="cat:餐饮美食">🍜 餐饮</button>
+            <button class="chip" data-filter="cat:日常购物">🛍️ 购物</button>
+            <button class="chip" data-filter="merged">♻️ 已合并退款</button>
+          </div>
+          <div class="filter-chips pay-chips" id="payMethodFilters"></div>
+          <div class="toolbar-actions" style="justify-content:space-between;width:100%">
+            <span class="filter-sum num" id="ledgerFilterSummary"></span>
+            <div style="display:flex;gap:6px">
+              <button class="pill-btn" onclick="downloadCSV()">导出</button>
+              <button class="pill-btn danger-ghost" onclick="confirmResetData()">清空</button>
+            </div>
+          </div>
+        </div>
+        <div id="fullTxList" class="day-groups"></div>
+      </section>
+
+      <!-- TAB 3: DEBTS -->
+      <section id="tab-debts" class="tab-view">
+        <div class="debt-hero">
+          <div>
+            <div class="hero-label">当前实时总负债（信用卡 + 消费贷）</div>
+            <div class="hero-balance num debt-color" id="debtTotalBig">¥0.00</div>
+            <div class="debt-sub" id="debtUtilSub">额度使用率 --</div>
+          </div>
+          <div class="debt-hero-actions">
+            <button class="primary-btn" onclick="openDebtModal()">+ 添加负债</button>
+            <button class="pill-btn" id="debtShotBtn" onclick="document.getElementById('debtScreenshotFile').click()">📷 截图录入负债</button>
+            <button class="pill-btn" onclick="downloadICS()">📅 导入日历提醒</button>
+            <input type="file" id="debtScreenshotFile" accept="image/*" class="hidden" onchange="handleDebtScreenshotUpload(event)" />
+          </div>
+          <div id="debtOcrStatus" class="voice-live hidden" style="margin-top:10px"></div>
+        </div>
+
+        <div id="debtCardsList" class="debt-list"></div>
+      </section>
+
+      <!-- TAB 4: ANALYTICS & BACKUP -->
+      <section id="tab-analytics" class="tab-view">
+        <div class="seg-tabs" id="statsPeriodTabs" style="margin-bottom:12px">
+          <button type="button" class="seg" data-period="today" onclick="setStatsPeriod('today')">今日</button>
+          <button type="button" class="seg" data-period="week" onclick="setStatsPeriod('week')">本周</button>
+          <button type="button" class="seg active" data-period="month" onclick="setStatsPeriod('month')">本月</button>
+          <button type="button" class="seg" data-period="year" onclick="setStatsPeriod('year')">全年</button>
+        </div>
+        <div class="kpi-strip">
+          <div class="kpi-box"><div class="kpi-lbl" id="kpiExpLbl">本月支出</div><div class="kpi-val num expense" id="kpiPeriodExp">¥0</div></div>
+          <div class="kpi-box"><div class="kpi-lbl" id="kpiIncLbl">本月收入</div><div class="kpi-val num income" id="kpiPeriodInc">¥0</div></div>
+          <div class="kpi-box"><div class="kpi-lbl" id="kpiNetLbl">本月结余</div><div class="kpi-val num" id="kpiPeriodNet">¥0</div></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">📈 近 14 天收支趋势</div>
+            <div class="legend"><span><i class="dot-exp"></i>支出</span><span><i class="dot-inc"></i>收入</span></div>
+          </div>
+          <div id="trendChart" class="chart-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">🍩 本月支出分类占比</div></div>
+          <div class="donut-wrap">
+            <div id="donutChart" class="donut-svg-wrap"></div>
+            <div id="categoryBars" class="cat-bars"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">🎯 预算与本机数据备份</div></div>
+          <form id="budgetForm" class="settings-form">
+            <label><span>昵称</span><input type="text" id="setOwner" value="志华" /></label>
+            <label><span>每日预算 (元)</span><input type="number" id="setDailyBudget" min="10" step="10" value="150" /></label>
+            <label><span>每月预算 (元)</span><input type="number" id="setMonthlyBudget" min="100" step="100" value="4500" /></label>
+            <div class="form-row-btns" style="flex-wrap:wrap">
+              <button type="submit" class="primary-btn">保存设置</button>
+              <button type="button" class="pill-btn" onclick="downloadBackup()">导出备份 JSON</button>
+              <button type="button" class="pill-btn" onclick="document.getElementById('importFile').click()">恢复备份</button>
+              <button type="button" class="pill-btn" onclick="seedDemo()">恢复演示数据</button>
+              <input type="file" id="importFile" accept=".json" class="hidden" onchange="handleImportFile(event)" />
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TAB 5: 100% OFFLINE IPHONE SHORTCUTS GUIDE -->
+      <section id="tab-shortcuts" class="tab-view">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">📱 iPhone 离线自动记账 · 快捷指令 5 步配置</div>
+          </div>
+          <p class="muted-p"><strong>无需树莓派、无需电脑开机、断网/地库充电也能用！</strong>用 iPhone Safari 打开本页面点底部 <code>分享 → 添加到主屏幕</code> 后，整个星记账会永久缓存在手机本地。</p>
+
+          <div class="endpoint-box">
+            <div class="endpoint-label">你的快捷指令直连地址（离线有效）</div>
+            <div class="endpoint-row">
+              <code id="ingestBaseUrl"></code>
+              <button class="pill-btn" onclick="copyBaseUrl()">复制</button>
+            </div>
+          </div>
+
+          <div class="steps-list">
+            <div class="step-item">
+              <div class="step-num">1</div>
+              <div>
+                <strong>截屏 + 本地提取文字</strong>
+                <p>在 iPhone「快捷指令」新建快捷指令「星记账」，依次添加：<code>截屏</code> → <code>从图像中提取文本</code>（苹果本地免费 OCR，断网也能 0.2 秒识别）。</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">2</div>
+              <div>
+                <strong>不占相册（无需手动删除照片）</strong>
+                <p>iPhone 快捷指令的 <code>截屏</code> 动作只存在内存中、<strong>不会写入系统相册</strong>，所以不需要加「删除最新照片」，避免误删真实照片。</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">3</div>
+              <div>
+                <strong>如果含还款日，顺手设一个 iOS 原生前一天提醒（可选增强）</strong>
+                <p>也可以跳过这步，直接在星记账里点「一键导入苹果日历提醒」，同样会自动设好<strong>还款日前一天 09:30</strong> 提醒！</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">4</div>
+              <div>
+                <strong>URL 编码并直接送入「星记账」离线入账</strong>
+                <p>添加 <code>URL 编码</code>（编码第 1 步的「图像中的文本」）→ 添加 <code>打开 URL</code>，填入：<code>[上面复制的地址]?ingest=[URL 编码后的文本]</code>。</p>
+              </div>
+            </div>
+            <div class="step-item">
+              <div class="step-num">5</div>
+              <div>
+                <strong>绑定「轻点背面两下」或「操作按钮」</strong>
+                <p>打开 iPhone <code>设置 → 辅助功能 → 触控 → 轻点背面 → 轻点两下</code> 选「星记账」；或 <code>设置 → 操作按钮 → 快捷指令</code> 选「星记账」。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div class="card-title">🧪 粘贴任意截屏文字离线实测</div></div>
+          <textarea id="ocrTestInput" rows="3" placeholder="例如：特来电充电 退款到账 ¥20.00 余额原路退回&#10;或：花呗 本期应还 ¥1890.00 最后还款日 2027-01-09"></textarea>
+          <div class="form-row-btns" style="margin-top:10px">
+            <button class="primary-btn" onclick="submitOcrTest()">立即离线识别并入账</button>
+          </div>
+          <pre id="ocrTestOutput" class="code-out hidden"></pre>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="nav-btn active" data-tab="overview" onclick="switchTab('overview')"><span class="nav-ico">✦</span><span>总览</span></button>
+      <button class="nav-btn" data-tab="ledger" onclick="switchTab('ledger')"><span class="nav-ico">☰</span><span>账单</span></button>
+      <button class="nav-fab" onclick="openQuickModal()" title="手动记一笔">+</button>
+      <button class="nav-btn" data-tab="debts" onclick="switchTab('debts')"><span class="nav-ico">◈</span><span>负债</span></button>
+      <button class="nav-btn" data-tab="analytics" onclick="switchTab('analytics')"><span class="nav-ico">◔</span><span>统计</span></button>
+    </nav>
+  </div>
+
+  <!-- MODALS -->
+  <div id="quickModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="txModalTitle">记一笔</h3><button class="icon-btn" onclick="closeModal('quickModal')">✕</button></div>
+      <div id="txOcrBanner" class="voice-live hidden" style="margin-bottom:10px;display:flex;align-items:center;gap:10px">
+        <img id="txOcrThumb" class="hidden" style="width:42px;height:42px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" />
+        <span id="txOcrBannerText"></span>
+      </div>
+      <div id="txQuickPresets" class="preset-row hidden">
+        <button type="button" class="cand-pill" onclick="applyQuickPreset('expense', 19.9, '餐饮美食', '瑞幸咖啡', false)">☕ 咖啡</button>
+        <button type="button" class="cand-pill" onclick="applyQuickPreset('expense', 35, '餐饮美食', '工作餐', false)">🍜 餐饭</button>
+        <button type="button" class="cand-pill" onclick="applyQuickPreset('expense', 50, '汽车充电', '特来电充电', true)">⚡ 充电预充50</button>
+        <button type="button" class="cand-pill" onclick="applyQuickPreset('refund', 20, '汽车充电', '特来电充电', false)">♻️ 充电退20</button>
+      </div>
+      <div class="seg-tabs" id="txKindTabs">
+        <button type="button" class="seg active" data-kind="expense">支出</button>
+        <button type="button" class="seg" data-kind="income">收入</button>
+        <button type="button" class="seg" data-kind="refund">退款抵扣</button>
+        <button type="button" class="seg" data-kind="debt_repay">还负债</button>
+      </div>
+      <form id="txForm" class="modal-form">
+        <input type="hidden" id="txEditId" />
+        <input type="hidden" id="txSource" value="manual" />
+        <label><span>金额 (¥)</span><input type="number" id="txAmount" step="0.01" min="0.01" required placeholder="0.00" class="amount-input" /></label>
+        <div id="candidateAmtRow" class="cand-row hidden"></div>
+        <label id="txCategoryWrap"><span>分类</span><select id="txCategory"></select></label>
+        <label id="txDebtWrap" class="hidden"><span>关联负债账户</span><select id="txDebtAccount"></select></label>
+        <label><span>商户 / 来源</span><input type="text" id="txMerchant" placeholder="例如：麦当劳 / 特来电充电 / 拼多多" /></label>
+        <label><span>支付方式（自动识别，可改）</span><input type="text" id="txPayMethod" list="payMethodList" placeholder="例如：招商银行信用卡 / 零钱 / 花呗" /></label>
+        <datalist id="payMethodList">
+          <option value="零钱"></option>
+          <option value="花呗"></option>
+          <option value="招商银行信用卡"></option>
+          <option value="建设银行信用卡"></option>
+          <option value="工商银行信用卡"></option>
+          <option value="农业银行信用卡"></option>
+          <option value="中国银行信用卡"></option>
+          <option value="交通银行信用卡"></option>
+          <option value="广发银行信用卡"></option>
+          <option value="中信银行信用卡"></option>
+          <option value="平安银行信用卡"></option>
+          <option value="浦发银行信用卡"></option>
+          <option value="兴业银行信用卡"></option>
+          <option value="京东白条"></option>
+        </datalist>
+        <label><span>消费时间（自动读取截图时间，可改）</span><input type="datetime-local" id="txOccurredAt" /></label>
+        <label><span>备注</span><input type="text" id="txNote" placeholder="可选…" /></label>
+        <label class="checkbox-row" id="txPrepayWrap"><input type="checkbox" id="txPrepay" /><span>标记为「预付 / 充电押金」（后续退款自动合体抵扣）</span></label>
+        <button type="submit" id="txSubmitBtn" class="primary-btn full-btn">确认保存</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="debtModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="debtModalTitle">添加 / 更新负债账户</h3><button class="icon-btn" onclick="closeModal('debtModal')">✕</button></div>
+      <div id="debtModalOcrTip" class="voice-live hidden" style="margin-bottom:10px"></div>
+      <form id="debtForm" class="modal-form">
+        <input type="hidden" id="debtId" />
+        <label><span>账户名称</span><input type="text" id="debtName" required placeholder="例如：招商银行信用卡 / 支付宝花呗 / 消费贷" /></label>
+        <label><span>类型</span><select id="debtType" onchange="syncDebtFormMode()"><option value="credit_card">信用卡 / 花呗（下期账单 + 未出账单）</option><option value="consumer_loan">消费贷 / 分期贷（总欠款 + 固定月供）</option></select></label>
+        <div id="ccFieldsRow" class="two-col">
+          <label><span>下期应还账单 (¥)</span><input type="number" id="debtBilled" step="0.01" min="0" placeholder="例如：2680" /></label>
+          <label><span>未出账单 (¥)</span><input type="number" id="debtUnbilled" step="0.01" min="0" placeholder="例如：1600" /></label>
+        </div>
+        <div id="loanFieldsRow" class="two-col hidden">
+          <label><span>当前总欠款 (¥)</span><input type="number" id="debtBalance" step="0.01" min="0" placeholder="例如：10000" /></label>
+          <label><span>每期固定月供 (¥)</span><input type="number" id="debtMonthlyPayment" step="0.01" min="0" placeholder="例如：1250" /></label>
+        </div>
+        <div class="two-col">
+          <label><span>下次还款日期</span><input type="date" id="debtDueDate" /></label>
+          <label><span>提前几天提醒</span><input type="number" id="debtRemindDays" min="0" max="7" value="1" /></label>
+        </div>
+        <div class="two-col">
+          <label><span>总额度 (¥，可选)</span><input type="number" id="debtLimit" step="100" min="0" placeholder="30000" /></label>
+          <label><span>备注</span><input type="text" id="debtNote" placeholder="例如：每月15日还款" /></label>
+        </div>
+        <button type="submit" class="primary-btn full-btn">保存负债账户</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="repayModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="repayTitle">记录还款</h3><button class="icon-btn" onclick="closeModal('repayModal')">✕</button></div>
+      <form id="repayForm" class="modal-form">
+        <input type="hidden" id="repayDebtId" />
+        <label><span>本次还款金额 (¥)</span><input type="number" id="repayAmount" step="0.01" min="0.01" required class="amount-input" /></label>
+        <label><span>备注</span><input type="text" id="repayNote" value="按时还款" /></label>
+        <label class="checkbox-row"><input type="checkbox" id="repayAdvanceMonth" checked /><span>还完自动把下次还款日顺延至下个月</span></label>
+        <button type="submit" class="primary-btn full-btn">确认还款并实时扣减负债</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="mergeModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-head"><h3 id="mergeTitle">抵扣合并退款</h3><button class="icon-btn" onclick="closeModal('mergeModal')">✕</button></div>
+      <form id="mergeForm" class="modal-form">
+        <input type="hidden" id="mergeTxId" />
+        <label><span>退款金额 (¥)</span><input type="number" id="mergeAmount" step="0.01" min="0.01" required placeholder="20.00" class="amount-input" /></label>
+        <label><span>说明</span><input type="text" id="mergeNote" value="充电/预付余额退回" /></label>
+        <button type="submit" class="primary-btn full-btn">合并到这笔支出（自动算净额）</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="./engine.js?v=25"></script>
+  <script src="./app.js?v=25"></script>
+</body>
+</html>
