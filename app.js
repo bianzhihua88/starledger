@@ -1175,8 +1175,140 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') syncSilentInbox();
 });
 
+let AUTH_MODE = 'login';
+
+function updateAccountBadge(statusTxt = '') {
+  const btn = document.getElementById('accountBtn');
+  if (!btn || !window.StarCloud) return;
+  const u = StarCloud.getUser();
+  if (u) {
+    const shortName = (u.email || '已登录').split('@')[0].slice(0, 8);
+    btn.textContent = statusTxt || `☁️ ${shortName}`;
+  } else {
+    btn.textContent = '👤 登录云同步';
+  }
+}
+
+window.onCloudSyncState = (st) => {
+  if (st === 'synced') updateAccountBadge();
+};
+
+function setAuthMode(mode) {
+  AUTH_MODE = mode;
+  document.querySelectorAll('#authModeTabs .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  const btn = document.getElementById('authSubmitBtn');
+  if (btn) btn.textContent = mode === 'signup' ? '注册新账号并开启云同步' : '登录并同步云端账本';
+  document.getElementById('authErrorMsg')?.classList.add('hidden');
+}
+
+function openAuthModal() {
+  const u = window.StarCloud ? StarCloud.getUser() : null;
+  document.getElementById('authLoggedOutView')?.classList.toggle('hidden', Boolean(u));
+  document.getElementById('authLoggedInView')?.classList.toggle('hidden', !u);
+  if (u) {
+    const em = document.getElementById('authUserEmail');
+    if (em) em.textContent = u.email || u.id;
+  } else {
+    setAuthMode('login');
+  }
+  document.getElementById('authModal')?.classList.remove('hidden');
+}
+
+async function syncAfterAuth(user) {
+  StarEngine.setUserScope(user.id);
+  updateAccountBadge('☁️ 同步中…');
+  try {
+    const pulled = await StarCloud.pullVault();
+    if (pulled.ok && pulled.hasCloud) {
+      StarEngine.saveStore(pulled.payload, true);
+      showToast('☁️ 云端账本已同步', `欢迎回来，${user.email}`);
+    } else {
+      const localStore = StarEngine.loadStore();
+      await StarCloud.pushVault(localStore);
+      showToast('☁️ 已创建专属云端账本', '后续每次记账自动加密云同步');
+    }
+  } catch (err) {
+    showToast('云同步提示', err.message || '将先使用本地账本');
+  }
+  updateAccountBadge();
+  refreshUI();
+}
+
+async function handleAuthSubmit(e) {
+  e.preventDefault();
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const errEl = document.getElementById('authErrorMsg');
+  const btn = document.getElementById('authSubmitBtn');
+  errEl?.classList.add('hidden');
+  if (btn) btn.disabled = true;
+  try {
+    if (AUTH_MODE === 'signup') {
+      const res = await StarCloud.signUp(email, password);
+      if (res.needsConfirm) {
+        if (errEl) {
+          errEl.style.color = 'var(--green)';
+          errEl.textContent = '✅ 注册成功！请去邮箱点击确认链接后再回到这里登录。';
+          errEl.classList.remove('hidden');
+        }
+        return;
+      }
+      closeModal('authModal');
+      await syncAfterAuth(res.user);
+    } else {
+      const res = await StarCloud.signIn(email, password);
+      closeModal('authModal');
+      await syncAfterAuth(res.user);
+    }
+  } catch (err) {
+    if (errEl) {
+      errEl.style.color = 'var(--coral)';
+      errEl.textContent = err.message || '操作失败，请重试';
+      errEl.classList.remove('hidden');
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function manualCloudSync() {
+  const u = StarCloud.getUser();
+  if (!u) return;
+  try {
+    const store = StarEngine.loadStore();
+    const r = await StarCloud.pushVault(store);
+    if (r.ok) showToast('☁️ 同步成功', '最新账目已安全存入你的专属云端');
+    else showToast('同步失败', '请检查网络后重试');
+  } catch (err) {
+    showToast('同步失败', err.message || '');
+  }
+}
+
+async function handleSignOut() {
+  await StarCloud.signOut();
+  closeModal('authModal');
+  updateAccountBadge();
+  refreshUI();
+  showToast('已退出登录', '可随时登录另一个账号，数据完全隔离');
+}
+
 // Handle iPhone Shortcut deep-link: /?ingest=<URL-encoded OCR text>
-(function checkShortcutIngest() {
+(async function checkShortcutIngest() {
+  if (window.StarCloud) {
+    const u = StarCloud.getUser();
+    if (u) {
+      StarEngine.setUserScope(u.id);
+      updateAccountBadge();
+      StarCloud.pullVault().then((pulled) => {
+        if (pulled.ok && pulled.hasCloud) {
+          StarEngine.saveStore(pulled.payload, true);
+          refreshUI();
+        }
+      }).catch(() => {});
+    } else {
+      updateAccountBadge();
+    }
+  }
   const params = new URLSearchParams(window.location.search);
   const raw = params.get('ingest') || params.get('text') || params.get('ocr_text');
   if (raw && raw.trim()) {
