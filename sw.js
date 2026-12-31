@@ -1,6 +1,6 @@
 // Smart Network-First SW with 2.5s timeout fallback:
 // Always gets live updates when reachable, and NEVER shows "cannot open page" if 5G/GitHub hiccups!
-const CACHE_NAME = 'starledger-smart-v27';
+const CACHE_NAME = 'starledger-smart-v28';
 const CORE = ['./', './index.html', './app.css', './cloud.js', './engine.js', './app.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
