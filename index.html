@@ -21,7 +21,7 @@
       <div class="brand">
         <div class="brand-icon">✦</div>
         <div>
-          <div class="brand-name">星记账 <span class="brand-sub" id="appVersionBadge">V2.6</span></div>
+          <div class="brand-name">星记账 <span class="brand-sub" id="appVersionBadge">V2.7</span></div>
           <div class="brand-greet" id="headerGreet">载入中…</div>
         </div>
       </div>
@@ -128,7 +128,7 @@
       <!-- TAB 2: LEDGER -->
       <section id="tab-ledger" class="tab-view">
         <div class="search-bar-wrap">
-          <input type="search" id="ledgerSearch" class="search-bar" placeholder="🔍 搜索商户、分类或备注（如：充电、瑞幸、德佑）" oninput="renderFilteredLedger()" />
+          <input type="search" id="ledgerSearch" class="search-bar" placeholder="🔍 搜索商户、分类或备注（如：充电、麦当劳、拼多多）" oninput="renderFilteredLedger()" />
         </div>
         <div class="toolbar">
           <div class="filter-chips" id="txFilters">
@@ -204,7 +204,7 @@
         <div class="card">
           <div class="card-head"><div class="card-title">🎯 预算与本机数据备份</div></div>
           <form id="budgetForm" class="settings-form">
-            <label><span>昵称</span><input type="text" id="setOwner" value="志华" /></label>
+            <label><span>昵称（可选）</span><input type="text" id="setOwner" value="" placeholder="留空或填自己的昵称" /></label>
             <label><span>每日预算 (元)</span><input type="number" id="setDailyBudget" min="10" step="10" value="150" /></label>
             <label><span>每月预算 (元)</span><input type="number" id="setMonthlyBudget" min="100" step="100" value="4500" /></label>
             <div class="form-row-btns" style="flex-wrap:wrap">
@@ -429,8 +429,8 @@
     </div>
   </div>
 
-  <script src="./cloud.js?v=26"></script>
-  <script src="./engine.js?v=26"></script>
-  <script src="./app.js?v=26"></script>
+  <script src="./cloud.js?v=27"></script>
+  <script src="./engine.js?v=27"></script>
+  <script src="./app.js?v=27"></script>
 </body>
 </html>
