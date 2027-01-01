@@ -1324,34 +1324,55 @@ async function handleSignOut() {
   showToast('已退出登录', '可随时登录另一个账号，数据完全隔离');
 }
 
+function hideBootSplash() {
+  const sp = document.getElementById('bootSplash');
+  if (sp && !sp.classList.contains('done')) {
+    sp.classList.add('done');
+    setTimeout(() => sp.remove(), 280);
+  }
+}
+
 // Handle iPhone Shortcut deep-link: /?ingest=<URL-encoded OCR text>
 (async function checkShortcutIngest() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get('ingest') || params.get('text') || params.get('ocr_text');
+
   if (window.StarCloud) {
     const u = StarCloud.getUser();
     if (u) {
       StarEngine.setUserScope(u.id);
       updateAccountBadge();
-      StarCloud.pullVault().then((pulled) => {
-        if (pulled.ok && pulled.hasCloud) {
-          StarEngine.saveStore(pulled.payload, true);
-          refreshUI();
-        }
-      }).catch(() => {});
+      if (!raw) {
+        StarCloud.pullVault().then((pulled) => {
+          if (pulled.ok && pulled.hasCloud) {
+            StarEngine.saveStore(pulled.payload, true);
+            refreshUI();
+          }
+        }).catch(() => {});
+      }
     } else {
       updateAccountBadge();
     }
   }
-  const params = new URLSearchParams(window.location.search);
-  const raw = params.get('ingest') || params.get('text') || params.get('ocr_text');
+
   if (raw && raw.trim()) {
     window.history.replaceState({}, document.title, window.location.pathname);
+    const res = StarEngine.ingestText(raw.trim(), 'shortcut');
     refreshUI();
-    openParsedConfirmModal(raw.trim(), 'shortcut');
+    hideBootSplash();
+    if (res.ok) {
+      const txDate = res.transaction?.occurred_at ? `（${res.transaction.occurred_at.slice(5, 16)}）` : '';
+      showToast(`⚡ 已自动入账${txDate}`, `${res.title || ''} · ${res.summary || ''}（点记录「编辑」可修改）`);
+      if (res.has_reminder && res.debt) handleIngestResult(res);
+    } else {
+      openParsedConfirmModal(raw.trim(), 'shortcut');
+    }
     return;
   }
   if (params.has('_r')) {
     window.history.replaceState({}, document.title, window.location.pathname);
   }
   refreshUI();
+  hideBootSplash();
   syncSilentInbox();
 })();
