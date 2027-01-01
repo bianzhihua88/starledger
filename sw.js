@@ -1,7 +1,7 @@
-// Smart Network-First SW with 2.5s timeout fallback:
-// Always gets live updates when reachable, and NEVER shows "cannot open page" if 5G/GitHub hiccups!
-const CACHE_NAME = 'starledger-smart-v28';
-const CORE = ['./', './index.html', './app.css', './cloud.js', './engine.js', './app.js', './manifest.json', './icon.svg'];
+// Instant Stale-While-Revalidate SW (V2.9):
+// Serves cached UI in <20ms (zero white screen on cold start!) while silently updating in the background.
+const CACHE_NAME = 'starledger-swr-v29';
+const CORE = ['./', './index.html', './app.css?v=29', './cloud.js?v=29', './engine.js?v=29', './app.js?v=29', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -17,15 +17,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function fetchWithTimeout(req, ms = 2500) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout')), ms);
-    fetch(req, { cache: 'no-store' })
-      .then((resp) => { clearTimeout(timer); resolve(resp); })
-      .catch((err) => { clearTimeout(timer); reject(err); });
-  });
-}
-
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
@@ -33,15 +24,36 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.includes('/api/')) return;
 
+  // Explicit force-refresh (?_r=...) bypasses cache to pull fresh network immediately
+  if (url.searchParams.has('_r')) {
+    event.respondWith(
+      fetch(req, { cache: 'no-store' })
+        .then((resp) => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy));
+          }
+          return resp;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate: instant response from cache + silent background refresh
   event.respondWith(
-    fetchWithTimeout(req, 2500)
-      .then((resp) => {
-        if (resp && resp.status === 200) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy));
-        }
-        return resp;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((c) => c || caches.match('./index.html')))
+    caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((cached) => {
+      const netPromise = fetch(req, { cache: 'no-store' })
+        .then((resp) => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            const key = req.mode === 'navigate' ? './index.html' : req;
+            caches.open(CACHE_NAME).then((c) => c.put(key, copy));
+          }
+          return resp;
+        })
+        .catch(() => cached || caches.match('./index.html'));
+      return cached || netPromise;
+    })
   );
 });
